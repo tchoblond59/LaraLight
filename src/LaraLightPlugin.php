@@ -25,7 +25,7 @@ final class LaraLightPlugin implements ProvidesWidgets, ProvidesSettings, Provid
 
     public function widgets(): array
     {
-        return [new WidgetDefinition('light', 'Éclairage', 'dimmer')];
+        return [new WidgetDefinition('light', 'Éclairage', 'dimmer', stateKey: 'level')];
     }
 
     public function settingsRoutes(): array

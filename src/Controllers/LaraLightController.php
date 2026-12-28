@@ -35,7 +35,7 @@ class LaraLightController extends Controller
         abort_unless($devices->supports($sensor->device_type)
             && $devices->type($sensor->device_type) === \Tchoblond59\LaraLight\LaraLightPlugin::TYPE, 404);
 
-        return \Inertia\Inertia::render('DeviceSettings', $this->light($sensor) + [
+        return \Inertia\Inertia::render('tchoblond59/laralight::Settings', $this->light($sensor) + [
             'kind' => 'light',
             'widget' => $widget->only('id', 'sensor_id', 'name', 'dashboard_id'),
         ]);

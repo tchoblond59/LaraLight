@@ -16,7 +16,7 @@
     },
     "require": {
         "php": "^8.4",
-        "larahome/contracts": "^0.2",
+        "larahome/contracts": "^0.3",
         "laravel/framework": "^13.0"
     },
     "extra": {
@@ -24,6 +24,9 @@
             "providers": [
                 "Tchoblond59\\LaraLight\\LaraLightServiceProvider"
             ]
+        },
+        "larahome": {
+            "frontend": "resources/js/index.ts"
         }
     },
     "scripts": {
