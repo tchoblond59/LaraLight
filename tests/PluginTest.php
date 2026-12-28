@@ -56,6 +56,38 @@ class PluginTest extends TestCase
         $this->assertSame(1, (int) $unknown->config->state);
     }
 
+    public function testNativeDashboardControlsLevelAndMode(): void
+    {
+        $light = $this->light();
+        $light->classname = \Tchoblond59\LaraLight\LaraLightPlugin::TYPE;
+        $light->save();
+        $widget = $this->widget($light);
+        $url = "/dashboard/$widget->dashboard_id/widget/$widget->id/action";
+        $this->expectPublications([['plugin-tests/42/1/1/1/3', '65']]);
+        $this->postJson($url, ['action' => 'mode', 'mode' => 'invalid'])->assertUnprocessable();
+        $this->postJson($url, ['action' => 'mode', 'mode' => 'time'])->assertJsonPath('status', 'confirmed');
+        $this->postJson($url, ['action' => 'level', 'value' => 65])->assertJsonPath('status', 'sent');
+        $device = app(\App\Devices\DeviceRegistry::class)->resolve($light);
+        $this->assertSame(['level' => 65, 'mode' => 'time'], $device->state()->state);
+        app(\App\Plugins\PluginManager::class)->discover();
+        $this->postJson($url, ['action' => 'level', 'value' => 20])->assertForbidden();
+        $this->postJson('/LaraLight/action/setLevel', ['id' => $widget->id, 'sensor_id' => $light->id, 'level' => 20])->assertForbidden();
+    }
+
+    public function testLuxUsesLatestReadingIncludingZero(): void
+    {
+        $config = $this->light()->config;
+        $config->light_sensor_id = $this->sensor(LaraLight::class, 2)->id;
+        foreach (['45', '0'] as $value) {
+            \Illuminate\Support\Facades\DB::table('messages')->insert([
+                'node_address' => 42, 'sensor_address' => 2, 'command' => 1, 'type' => 37,
+                'ack' => 0, 'value' => $value, 'created_at' => now(),
+            ]);
+            $this->assertTrue($config->loadLightSensorValue());
+            $this->assertSame((float) $value, $config->getLux());
+        }
+    }
+
     public function testAnonymousRequestIsRedirectedToLogin(): void
     {
         $this->post('/LaraLight/action/setLevel')->assertRedirect('/login');
