@@ -16,7 +16,7 @@ class LaraLightCommand extends Model implements CommandInterface
         }
         if($this->type == 'SWITCH_OFF_ALL')
         {
-            $lights = LaraLight::whereIn('classname', [\Tchoblond59\LaraLight\LaraLightPlugin::TYPE, LaraLight::class, '\\'.LaraLight::class])->get();
+            $lights = LaraLight::where('device_type', \Tchoblond59\LaraLight\LaraLightPlugin::TYPE)->get();
             foreach ($lights as $light)
             {
                 $light->setLevel(0);
@@ -25,7 +25,7 @@ class LaraLightCommand extends Model implements CommandInterface
         }
         else if($this->type == 'SWITCH_ON_ALL')
         {
-            $lights = LaraLight::whereIn('classname', [\Tchoblond59\LaraLight\LaraLightPlugin::TYPE, LaraLight::class, '\\'.LaraLight::class])->get();
+            $lights = LaraLight::where('device_type', \Tchoblond59\LaraLight\LaraLightPlugin::TYPE)->get();
             foreach ($lights as $light)
             {
                 $light->setLevel(100);

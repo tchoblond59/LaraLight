@@ -4,7 +4,6 @@ namespace Tchoblond59\LaraLight\Console\Commands;
 
 use App\Interfaces\CommandInterface;
 use App\Sensor;
-use App\SensorFactory;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Tchoblond59\LaraLight\Models\LaraLightConfig;
@@ -64,7 +63,7 @@ class AutoSwitchOffCommand extends Command
 
             if($diff_in_minutes>=$config->delay)//Delay is passed from last detection
             {
-                $laralight = SensorFactory::create($config->sensor->classname, $config->sensor->id);
+                $laralight = $config->sensor;
                 $laralight->setLevel(0);
                 \Log::info('Switch OFF '.$config->sensor->name);
             }

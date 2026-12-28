@@ -4,11 +4,11 @@ namespace Tchoblond59\LaraLight;
 
 use LaraHome\Contracts\Data\PluginDefinition;
 use LaraHome\Contracts\Data\WidgetDefinition;
-use LaraHome\Contracts\Plugins\HasDeviceAliases;
+use LaraHome\Contracts\Plugins\ProvidesSettings;
+use LaraHome\Contracts\Plugins\ProvidesMessageHandlers;
 use LaraHome\Contracts\Widgets\ProvidesWidgets;
-use Tchoblond59\LaraLight\Models\LaraLight;
 
-final class LaraLightPlugin implements ProvidesWidgets, HasDeviceAliases
+final class LaraLightPlugin implements ProvidesWidgets, ProvidesSettings, ProvidesMessageHandlers, \LaraHome\Contracts\Plugins\ProvidesScheduledTasks
 {
     public const ID = 'tchoblond59/laralight';
     public const TYPE = self::ID.':light';
@@ -23,13 +23,23 @@ final class LaraLightPlugin implements ProvidesWidgets, HasDeviceAliases
         return ['light' => Dimmer::class];
     }
 
-    public function deviceAliases(): array
-    {
-        return [LaraLight::class => 'light'];
-    }
-
     public function widgets(): array
     {
         return [new WidgetDefinition('light', 'Éclairage', 'dimmer')];
+    }
+
+    public function settingsRoutes(): array
+    {
+        return ['light' => 'settings.'.self::TYPE];
+    }
+
+    public function messageHandlers(): array
+    {
+        return [EventListener\LaraLightEventListener::class];
+    }
+
+    public function scheduledTasks(): array
+    {
+        return ['laralight:auto_switch_off' => '* * * * *'];
     }
 }

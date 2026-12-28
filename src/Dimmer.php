@@ -3,7 +3,7 @@
 namespace Tchoblond59\LaraLight;
 
 use App\Devices\DashboardAction;
-use App\Devices\LoadsDashboardReadings;
+use LaraHome\Contracts\Devices\BatchStateProvider;
 use App\Sensor;
 use Illuminate\Support\Collection;
 use LaraHome\Contracts\Actions\ProvidesActions;
@@ -15,7 +15,7 @@ use LaraHome\Contracts\Enums\ParameterType;
 use Tchoblond59\LaraLight\Models\LaraLightConfig;
 use Tchoblond59\LaraLight\Models\LaraLight;
 
-final readonly class Dimmer implements HasState, ProvidesActions, LoadsDashboardReadings
+final readonly class Dimmer implements HasState, ProvidesActions, BatchStateProvider
 {
     public function __construct(private Sensor $sensor, private ?Collection $readings = null) {}
 
@@ -24,7 +24,7 @@ final readonly class Dimmer implements HasState, ProvidesActions, LoadsDashboard
         return (string) $this->sensor->id;
     }
 
-    public static function readings(Collection $sensorIds): Collection
+    public static function readings(array $sensorIds): iterable
     {
         return LaraLightConfig::whereIn('relay_id', $sensorIds)->get()->keyBy('relay_id');
     }

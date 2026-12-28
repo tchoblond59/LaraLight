@@ -18,15 +18,7 @@ use Carbon\Carbon;
 class LaraLight extends Sensor
 {
 
-    public function getWidgetList()
-    {
-        return [1 => 'Relay NONC'];
-    }
 
-    public function onDelete()
-    {
-
-    }
 
     public function setLevel($level, $force=false)
     {

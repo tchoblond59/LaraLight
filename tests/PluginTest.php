@@ -18,7 +18,7 @@ class PluginTest extends TestCase
 
     private function light(?int $minutes = null, int $address = 1): LaraLight
     {
-        $sensor = $this->sensor(LaraLight::class, $address);
+        $sensor = $this->sensor(\Tchoblond59\LaraLight\LaraLightPlugin::TYPE, $address);
         $config = new LaraLightConfig();
         $config->forceFill(['relay_id' => $sensor->id, 'mode' => 'auto', 'state' => 1, 'delay' => 30,
             'on_since' => $minutes === null ? null : Carbon::now()->subMinutes($minutes)]);
@@ -59,7 +59,7 @@ class PluginTest extends TestCase
     public function testNativeDashboardControlsLevelAndMode(): void
     {
         $light = $this->light();
-        $light->classname = \Tchoblond59\LaraLight\LaraLightPlugin::TYPE;
+        $light->device_type = \Tchoblond59\LaraLight\LaraLightPlugin::TYPE;
         $light->save();
         $widget = $this->widget($light);
         $url = "/dashboard/$widget->dashboard_id/widget/$widget->id/action";
@@ -77,7 +77,7 @@ class PluginTest extends TestCase
     public function testLuxUsesLatestReadingIncludingZero(): void
     {
         $config = $this->light()->config;
-        $config->light_sensor_id = $this->sensor(LaraLight::class, 2)->id;
+        $config->light_sensor_id = $this->sensor(\Tchoblond59\LaraLight\LaraLightPlugin::TYPE, 2)->id;
         foreach (['45', '0'] as $value) {
             \Illuminate\Support\Facades\DB::table('messages')->insert([
                 'node_address' => 42, 'sensor_address' => 2, 'command' => 1, 'type' => 37,
