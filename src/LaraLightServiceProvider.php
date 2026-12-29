@@ -14,6 +14,13 @@ class LaraLightServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        foreach ([
+            \LaraHome\Contracts\Events\MotionDetected::class,
+            \LaraHome\Contracts\Events\PresenceChanged::class,
+            \LaraHome\Contracts\Events\IlluminanceChanged::class,
+        ] as $event) {
+            $this->app['events']->listen($event, EventListener\LightAutomation::class);
+        }
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         $this->loadMigrationsFrom(__DIR__.'/migrations');
         if ($this->app->runningInConsole()) {

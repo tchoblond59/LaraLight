@@ -52,6 +52,7 @@ class AutoSwitchOffCommand extends Command
                 $query->orWhere('mode', LaraLightMode::Auto)
                     ->orWhere('mode', LaraLightMode::TimeOnly);
             })
+            ->with(['sensor', 'extraDetectors'])
             ->get();
         foreach ($ll_configs as $config)
         {
@@ -61,7 +62,7 @@ class AutoSwitchOffCommand extends Command
             $now = Carbon::now();
             $diff_in_minutes = $config->on_since->diffInMinutes($now, false);
 
-            if($diff_in_minutes>=$config->delay)//Delay is passed from last detection
+            if ($diff_in_minutes >= $config->delay && !$config->occupied())
             {
                 $laralight = $config->sensor;
                 $laralight->setLevel(0);

@@ -6,9 +6,10 @@ defineProps<{
   preview: boolean
   config?: Record<string, string | number> | null
   history?: Record<string, number | string>[]
+  detectors?: number[]
   sensors?: Named[]; periods?: { id: number; from: string; to: string; light_level: number }[]; assigned?: number[]
 }>()
-const ranges = { delay: 'Délai (s)', lux_limit: 'Seuil (lux)', level_min: 'Minimum (%)', level_max: 'Maximum (%)', dimmer_delay: 'Transition' }
+const ranges = { delay: 'Délai après absence (min)', lux_limit: 'Seuil (lux)', level_min: 'Minimum (%)', level_max: 'Maximum (%)', dimmer_delay: 'Transition' }
 const labels: Record<string, string> = { day: 'Jour', hour: 'Heure', temp_avg: 'Moyenne (°C)', value: 'Valeur', created_at: 'Date', total: 'Détections', month: 'Mois', kwh: 'kWh', prix: 'Coût' }
 </script>
 <template>
@@ -21,12 +22,21 @@ const labels: Record<string, string> = { day: 'Jour', hour: 'Heure', temp_avg: '
           <label v-for="(label, name) in ranges" :key="name" v-show="config || name === 'delay' || name === 'lux_limit'">{{ label }}
             <input type="number" min="0" :name="name" :value="config?.[name] ?? (name === 'level_max' ? 100 : 0)" required>
           </label>
-          <label v-for="(label, name) in {lux_sensor:'Luminosité',pir_sensor:'Présence'}" :key="name">{{ label }}
-            <select :name="name" :required="!!config" :value="config?.[name === 'lux_sensor' ? 'light_sensor_id' : 'pir_sensor_id'] ?? ''">
-              <option value="">Choisir</option><option v-for="s in sensors" :key="s.id" :value="s.id">{{ s.name }}</option>
+          <label>Luminosité
+            <select name="lux_sensor" :value="config?.light_sensor_id ?? ''">
+              <option value="">Sans capteur</option>
+              <option v-for="s in sensors" :key="s.id" :value="s.id">{{ s.name }}</option>
             </select>
           </label>
         </div>
+        <fieldset>
+          <legend>Détecteurs de mouvement et de présence</legend>
+          <p>La lumière reste allumée tant qu’un détecteur signale une présence. Chaque mouvement relance le délai.</p>
+          <label v-for="s in sensors" :key="s.id" class="flex items-center gap-2">
+            <input type="checkbox" name="detectors[]" :value="s.id" :checked="detectors?.includes(s.id)">
+            {{ s.name }}
+          </label>
+        </fieldset>
         <div><input id="delay" type="checkbox" name="enable_delay" :checked="!!config?.enable_delay"> <label for="delay" style="display:inline">Activer le délai</label></div>
         <button :disabled="preview && !!config">Enregistrer</button>
       </Form>

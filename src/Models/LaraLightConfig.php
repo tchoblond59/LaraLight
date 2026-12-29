@@ -5,6 +5,7 @@ namespace Tchoblond59\LaraLight\Models;
 use Illuminate\Database\Eloquent\Model;
 use App\SensorState;
 use App\Sensor;
+use Illuminate\Support\Facades\DB;
 
 class LaraLightConfig extends Model
 {
@@ -12,9 +13,28 @@ class LaraLightConfig extends Model
 
     public $timestamps = false;
 
+    protected $fillable = ['on_since'];
+
     private $lux = 0;
 
     protected $casts = ['on_since' => 'datetime'];
+
+    public function extraDetectors()
+    {
+        return $this->belongsToMany(Sensor::class, 'll_extra_detectors', 'config_id', 'sensor_id');
+    }
+
+    public function detectorIds(): array
+    {
+        return array_values(array_filter([$this->pir_sensor_id, ...$this->extraDetectors->modelKeys()]));
+    }
+
+    public function occupied(): bool
+    {
+        $ids = $this->detectorIds();
+
+        return $ids && DB::table('ll_observations')->whereIn('sensor_id', $ids)->where('present', true)->exists();
+    }
 
     public function sensor()
     {
@@ -44,7 +64,10 @@ class LaraLightConfig extends Model
     public function loadLightSensorValue(): bool
     {
         $sensor = $this->lux_sensor;
-        $value = $sensor ? SensorState::currentValue($sensor->node_address, $sensor->sensor_address, 37) : null;
+        $value = $sensor ? DB::table('ll_observations')->where('sensor_id', $sensor->id)->value('lux') : null;
+        if ($sensor && $value === null) {
+            $value = SensorState::currentValue($sensor->node_address, $sensor->sensor_address, 37);
+        }
         if (! is_numeric($value)) {
             return false;
         }

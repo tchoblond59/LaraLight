@@ -47,6 +47,7 @@ class LaraLightController extends Controller
 
         return [
             'config' => $config,
+            'detectors' => $config?->detectorIds() ?? [],
             'sensors' => Sensor::orderBy('name')->get(['id', 'name']),
             'periods' => \Illuminate\Support\Facades\DB::table('ll_periods_levels')->get(['id', 'from', 'to', 'light_level']),
             'assigned' => $config ? \Illuminate\Support\Facades\DB::table('ll_periods_configs')->where('configuration_id', $config->id)
@@ -92,13 +93,30 @@ class LaraLightController extends Controller
         return redirect()->back();
     }
 
+    private function saveDetectors(Request $request, LaraLightConfig $config): void
+    {
+        $request->validate([
+            'pir_sensor' => 'nullable|integer|exists:sensors,id',
+            'detectors' => 'nullable|array',
+            'detectors.*' => 'required|integer|distinct|exists:sensors,id',
+            'lux_sensor' => 'nullable|integer|exists:sensors,id',
+        ]);
+        $ids = $request->input('detectors') ?? ($request->filled('pir_sensor') ? [$request->integer('pir_sensor')] : []);
+        $config->pir_sensor_id = array_shift($ids);
+        $config->light_sensor_id = $request->filled('lux_sensor') ? $request->integer('lux_sensor') : null;
+        \Illuminate\Support\Facades\DB::transaction(function () use ($config, $ids) {
+            $config->saveOrFail();
+            $config->extraDetectors()->sync($ids);
+        });
+    }
+
     public function createConfig(Request $request)
     {
         $this->validate($request, [
             'relay_id' => "required|exists:sensors,id",
             'mode' => 'required|in:auto,manual,time',
-            'delay' => "required",
-            'lux_limit' => "required",
+            'delay' => 'required|integer|min:0',
+            'lux_limit' => 'required|integer|min:0',
         ]);
 
         $light = new LaraLightConfig();
@@ -106,16 +124,7 @@ class LaraLightController extends Controller
         $light->delay = $request->delay;
         $light->lux_limit = $request->lux_limit;
         $light->relay_id = $request->relay_id;
-        if($request->has('pir_sensor'))
-        {
-            $light->pir_sensor_id = $request->pir_sensor;
-        }
-        if($request->has('lux_sensor'))
-        {
-            $light->light_sensor_id = $request->lux_sensor;
-        }
-        $light->save();
-
+        $this->saveDetectors($request, $light);
         return redirect()->back();
     }
 
@@ -140,13 +149,11 @@ class LaraLightController extends Controller
     {
         $this->validate($request, [
             'mode' => 'required|in:auto,manual,time',
-            'lux_limit' => 'required|numeric',
-            'delay' => 'required|numeric',
+            'lux_limit' => 'required|integer|min:0',
+            'delay' => 'required|integer|min:0',
             'level_min' => 'required|numeric|min:0|max:100',
             'level_max' => 'required|numeric|min:0|max:100',
             'dimmer_delay' => 'required|numeric|min:0',
-            'lux_sensor' => 'required|exists:sensors,id',
-            'pir_sensor' => 'required|exists:sensors,id',
         ]);
         $widget = Widget::findOrFail($id);
         $sensor = $widget->sensor;
@@ -154,13 +161,11 @@ class LaraLightController extends Controller
         $config->mode = $request->mode;
         $config->lux_limit = $request->lux_limit;
         $config->delay = $request->delay;
-        $config->light_sensor_id = $request->lux_sensor;
-        $config->pir_sensor_id = $request->pir_sensor;
         $config->level_min = $request->level_min;
         $config->level_max = $request->level_max;
         $config->dimmer_delay= $request->dimmer_delay;
         $config->enable_delay = $request->has('enable_delay') ? true : false;
-        $config->save();
+        $this->saveDetectors($request, $config);
         $event = new LaraLightEvent($sensor, $config->state, $config);
         event($event);
         $sensor = LaraLight::find($sensor->id);
