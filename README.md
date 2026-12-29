@@ -59,7 +59,7 @@ puis ajouter chacun de ces capteurs au tableau de bord.
 | 1 | 50 | Variateur 1 | 0x3E |
 | 1 | 51 | Variateur 2 | 0x3F |
 
-Choisir le nœud réel si la constante MY_NODE_ID a été adaptée. Le widget lit le dernier
+Choisir le nœud réel si la constante MY_NODE_ID a été adaptée. En V2, le widget lit le dernier
 SET V_TEXT (47) dans `sensor_states`. Aucun relais, réglage de luminosité ou automatisme
 n’est créé. En l’absence de rapport, la carte indique qu’elle attend sa première donnée.
 Après 180 secondes de silence, une alerte visuelle apparaît sur la carte ouverte.
@@ -74,7 +74,7 @@ donne la priorité 400. Une adresse déjà associée à un autre type est ignor�
   Aucune transaction réussie n’est garantie.
 - `ERR c=2 e=49` indique une erreur récente. Le code 2 correspond à une adresse
   non acquittée, le 3 à des données non acquittées, le 5 à un dépassement du délai.
-  Le compteur de 16 bits comprend les tentatives répétées et peut revenir à zéro.
+  Le compteur historique de 16 bits comprend les tentatives répétées et peut revenir à zéro.
 
 La roue dentée ouvre les rapports ERR, par pages de 25, pour les utilisateurs ayant accès
 au tableau. La date affichée correspond à la réception du rapport. Plusieurs rapports
@@ -82,3 +82,35 @@ peuvent décrire le même incident. Le dernier rapport d’erreur est recherché
 `messages` et mis en cache cinq minutes, avec invalidation à la réception d’un ERR.
 Le dashboard se met à jour via Reverb et la page de détail s’actualise chaque minute.
 Aucune migration supplémentaire ni modification du firmware n’est nécessaire pour un module V2.
+
+## UltiLight V2.1 depuis LaraLight 2.4
+
+Le [firmware V2.1](https://github.com/tchoblond59/UltiLight/tree/v2.1.0)
+conserve les rapports V_TEXT. Installer cette version du plugin avant ou après
+le changement de firmware. Garder les enfants 50 et 51, les widgets et les règles
+existantes. Aucun changement de schéma ni nouvelle commande MQTT ne sont requis.
+
+Le widget lit les SET V_VAR1 (24), V_VAR2 (25) et V_VAR3 (26) dans `sensor_states`.
+Seules les trames enregistrées après le dernier V_TEXT du même enfant, à cinq
+secondes au plus de ce dernier, sont utilisées. Sans V_VAR1 valide, la carte
+revient au diagnostic classique. Un ancien paquet ne remplit jamais les champs
+absents d’un nouveau rapport. Les valeurs inconnues sont indiquées par un tiret.
+
+- **Erreurs** compte les transactions en échec, sondes comprises. **Incidents**
+  compte les séries d’échecs séparées par une réussite. Une fois la communication
+  rétablie, le code courant peut être nul alors que V_TEXT signale encore une erreur récente.
+- **Bus rétabli** compte les récupérations avec lignes libérées. Le compteur est
+  commun aux deux variateurs du nœud. Ne pas additionner les deux cartes.
+- **Défaut simultané** indique deux codes actifs sur les enfants 50 et 51 d’un
+  même nœud dans une fenêtre de dix secondes. La corrélation ne prouve pas une cause commune.
+- La roue dentée donne accès à l’âge du dernier acquittement au moment du rapport,
+  à la durée depuis le démarrage, aux indicateurs de reset disponibles et aux
+  consignes et écritures acquittées des quatre canaux. Une écriture acquittée
+  ne garantit pas la luminosité réelle. Certains bootloaders effacent la cause de reset.
+- La couverture sur 24 heures compte les minutes complètes avec au moins un rapport
+  V_VAR1 positif. Les minutes précédant l’installation ou perdues à la radio ne sont
+  pas comptées comme positives. Ce chiffre mesure la réception des rapports.
+  L’historique ERR reste disponible pour les deux versions.
+
+Exécuter `bash tools/test` avec l’hôte installé. Les tests simulent notamment la
+perte de trames, la défaillance simultanée, le rétablissement et le retour à la V2.

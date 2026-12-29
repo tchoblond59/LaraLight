@@ -33,6 +33,7 @@ final class UltiLightController extends Controller
         return Inertia::render('tchoblond59/laralight::Diagnostic', [
             'widget' => $widget->only('id', 'sensor_id', 'name', 'dashboard_id'),
             'diagnostic' => $device->state()->state,
+            'ackMinutes' => fn () => $device->ackMinutes(),
             'history' => $history,
         ]);
     }

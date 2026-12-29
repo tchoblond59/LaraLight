@@ -10,6 +10,14 @@ export type Diagnostic = {
   seen: string | null
   lastError: string | null
   timeout: number
+  incidents?: number
+  recoveries?: number
+  sharedFault?: boolean
+  ackAge?: number | null
+  uptime?: number
+  reset?: string
+  targets?: string
+  applied?: string
 }
 const props = defineProps<{ state: Diagnostic }>()
 const now = ref(Date.now())
@@ -21,6 +29,7 @@ const label = computed(() => {
   if (!props.state.address) return 'Adresse enfant invalide'
   if (!props.state.seen) return 'Aucun rapport reçu'
   if (stale.value) return 'Silence depuis 3 min ou plus'
+  if (props.state.sharedFault) return 'Défaut simultané des deux variateurs'
   return props.state.detail ?? 'Rapport illisible'
 })
 function stamp(date: string) {
@@ -34,6 +43,7 @@ function stamp(date: string) {
       {{ label }}
     </strong>
     <p v-if="state.address">I²C {{ state.address }} · {{ state.errors ?? '—' }} erreur{{ state.errors === 1 ? '' : 's' }}</p>
+    <p v-if="state.incidents != null">Incidents {{ state.incidents }} · Bus rétabli {{ state.recoveries ?? '—' }} fois</p>
     <p v-if="state.seen">Reçu le {{ stamp(state.seen) }}</p>
     <p v-if="state.lastError">Dernier ERR le {{ stamp(state.lastError) }}</p>
   </div>

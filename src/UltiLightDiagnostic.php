@@ -32,6 +32,29 @@ final readonly class UltiLightDiagnostic implements HasState
             ->latest()->latest('id');
     }
 
+    public function ackMinutes(): ?int
+    {
+        $end = now()->startOfMinute();
+        $rows = Message::where('node_address', $this->sensor->node_address)
+            ->where('sensor_address', $this->sensor->sensor_address)
+            ->where('command', 1)->where('type', 24)
+            ->where('created_at', '>=', $end->copy()->subHours(24))->where('created_at', '<', $end)
+            ->select(['value', 'created_at'])->toBase()->cursor();
+        $minutes = [];
+        $sampled = false;
+        foreach ($rows as $row) {
+            $sample = UltiLightTelemetry::decode(24, $row->value);
+            if ($sample) {
+                $sampled = true;
+                if ($sample['code'] === null && $sample['ackAge'] !== null) {
+                    $minutes[substr($row->created_at, 0, 16)] = true;
+                }
+            }
+        }
+
+        return $sampled ? count($minutes) : null;
+    }
+
     public function state(): DeviceState
     {
         $child = (int) $this->sensor->sensor_address;
@@ -50,7 +73,9 @@ final readonly class UltiLightDiagnostic implements HasState
             }
         }
 
-        return new DeviceState($this->id(), [
+        $telemetry = $report ? UltiLightTelemetry::snapshot($this->sensor, $this->readings, $reading) : [];
+
+        return new DeviceState($this->id(), $telemetry + [
             'address' => $address,
             'errors' => $report?->errors,
             'code' => $report?->code,
@@ -58,7 +83,7 @@ final readonly class UltiLightDiagnostic implements HasState
             'seen' => $seen?->toISOString(),
             'lastError' => $lastError,
             'timeout' => self::TIMEOUT,
-        ], available: $report !== null && $seen?->gt(now()->subSeconds(self::TIMEOUT)),
+        ], available: $report !== null && (!$telemetry || $telemetry['code'] === null) && $seen?->gt(now()->subSeconds(self::TIMEOUT)),
             lastSeen: $seen?->toDateTimeImmutable());
     }
 }

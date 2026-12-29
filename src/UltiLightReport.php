@@ -29,14 +29,19 @@ final readonly class UltiLightReport
 
     public function detail(): string
     {
-        return match ($this->code) {
+        return self::errorLabel($this->code);
+    }
+
+    public static function errorLabel(?int $code): string
+    {
+        return match ($code) {
             null => 'Aucune erreur I²C récente',
             1 => 'Données I²C trop longues',
             2 => 'Adresse I²C sans réponse',
             3 => 'Données I²C non acquittées',
             4 => 'Erreur de communication I²C',
             5 => 'Délai I²C dépassé',
-            default => "Erreur I²C de code {$this->code}",
+            default => "Erreur I²C de code {$code}",
         };
     }
 }

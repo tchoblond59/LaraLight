@@ -62,7 +62,18 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
             return null;
         }
 
-        if ($frame->type === 47 && ($address = UltiLightReport::address($frame->child))) {
+        $address = UltiLightReport::address($frame->child);
+        if ($address && in_array($frame->deviceType, [null, self::DIAGNOSTIC], true)
+            && ($telemetry = UltiLightTelemetry::decode($frame->type, $frame->value))) {
+            return new MessageDescription(
+                "UltiLight · $address · ".UltiLightTelemetry::summary($telemetry),
+                $frame->deviceType === self::DIAGNOSTIC ? MessageMatch::AssociatedSensor : MessageMatch::Signature,
+                'activity',
+                isset($telemetry['code']) ? Severity::Error : Severity::Info,
+            );
+        }
+
+        if ($frame->type === 47 && $address) {
             $report = UltiLightReport::parse($frame->value);
             if (!$report || !in_array($frame->deviceType, [null, self::DIAGNOSTIC], true)) {
                 return null;
