@@ -14,7 +14,7 @@ Après mise à jour, exécuter `php artisan migrate`, reconstruire le frontend, 
 
 La création ne transmet aucun réglage matériel. Au premier enregistrement du variateur, LaraLight publie avec demande d’écho MySensors la durée de fondu (0 à 255 s), le minimum, le maximum et l’activation du fondu. Les sorties 10 à 13 utilisent les enfants 30 à 45 et les sorties 20 à 23 les enfants 60 à 75. Les autres sorties conservent l’adressage direct et nécessitent un firmware qui renvoie les valeurs pour confirmer leur application.
 
-La table `ll_parameter_sync` distingue écho de réception et valeur appliquée. Seul un retour SET sans écho correspondant à la consigne confirme le réglage. La commande `laralight:sync` vérifie chaque minute les paramètres en attente, avec au moins une minute entre envois et trois envois maximum. Une réponse tardive met à jour le statut. Un changement externe reste visible comme écart sans écraser la consigne. Le bouton **Forcer la synchronisation** relance les quatre consignes enregistrées, même celles déjà confirmées, sans sauvegarder les modifications en cours.
+La table `ll_parameter_sync` distingue écho de réception et valeur appliquée. Seul un retour SET sans écho correspondant à la consigne confirme le réglage. Après la réponse HTTP, les réglages partent un par un (minimum, maximum, durée, fondu). Un ACK ou un retour de valeur libère la suite, avec un délai maximal de deux secondes. Après deux secondes de pause, la passe suivante reprend les valeurs non confirmées, dans la limite de trois envois par réglage. Le planificateur `laralight:sync` reprend les séquences interrompues chaque minute. Une réponse tardive met à jour le statut. Un changement externe reste visible comme écart sans écraser la consigne. Le bouton **Forcer la synchronisation** relance les quatre consignes enregistrées, même celles déjà confirmées, sans sauvegarder les modifications en cours.
 
 **Récupérer depuis le module** nécessite UltiLight 2.2 et le récepteur MQTT actif. LaraLight demande une lecture sur la sortie 10–13 ou 20–23 avec `C_REQ/V_TEXT` et un identifiant unique. Il attend jusqu’à trois fois 1,6 seconde. Une réponse complète et valide remplace uniquement les quatre réglages du variateur et annule leurs relances. Le mode, les détecteurs et les plages restent inchangés.
 
@@ -124,3 +124,7 @@ absents d’un nouveau rapport. Les valeurs inconnues sont indiquées par un tir
 
 Exécuter `bash tools/test` avec l’hôte installé. Les tests simulent notamment la
 perte de trames, la défaillance simultanée, le rétablissement et le retour à la V2.
+
+## UltiLight 2.3
+
+Les enfants 50 et 51 émettent un signal V_VAR4 (27) toutes les cinq minutes, sans compteur. H00 indique une communication active. Les deux chiffres hexadécimaux représentent le code I²C courant. Après détection de ce format, le délai de silence passe à onze minutes. Les rapports complets sont réservés au démarrage et aux changements de défaut. Installer cette version de LaraLight avant de flasher le module.

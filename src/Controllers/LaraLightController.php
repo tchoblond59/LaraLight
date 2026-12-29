@@ -209,7 +209,7 @@ class LaraLightController extends Controller
         $this->saveConfiguration($request, $config);
         $event = new LaraLightEvent($sensor, $config->state, $config);
         event($event);
-        app(DimmerSync::class)->sendDue($config->id);
+        app(DimmerSync::class)->start($config->id);
         return redirect()->route('settings.'.\Tchoblond59\LaraLight\LaraLightPlugin::TYPE, ['id' => $widget->id]);
     }
 

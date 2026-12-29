@@ -8,6 +8,8 @@ use App\Mqtt\MqttSender;
 use App\Plugin;
 use Illuminate\Validation\ValidationException;
 use App\Sensor;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Facades\DB;
 use Tchoblond59\LaraLight\Models\LaraLightConfig;
 
@@ -101,7 +103,7 @@ final class DimmerSync
             return $config->id;
         });
 
-        $this->sendDue($id);
+        $this->start($id);
     }
 
     public function prepare(LaraLightConfig $config, bool $force = false): void
@@ -122,6 +124,12 @@ final class DimmerSync
         }
     }
 
+    // The response is flushed before the sequence starts. Cron recovers interrupted work.
+    public function start(int $configId): void
+    {
+        app()->terminating(fn () => $this->sendDue($configId));
+    }
+
     public function sendDue(?int $configId = null): void
     {
         if (config('plugins.preview') || !Plugin::isEnabled(LaraLightPlugin::ID)) {
@@ -136,35 +144,81 @@ final class DimmerSync
             if (!$sensor || $sensor->device_type !== LaraLightPlugin::TYPE) {
                 continue;
             }
-            $states = $this->states($config->id);
-            foreach (DimmerProtocol::FIELDS as $index => $field) {
-                $state = $states[$field] ?? null;
-                if (!$state?->retry_at || $state->retry_at > now()->toDateTimeString()) {
+
+            Cache::lock('laralight:sequence:'.$sensor->node_address, 90)
+                ->get(fn () => $this->runSequence($config->id, $sensor));
+        }
+    }
+
+    private function runSequence(int $id, Sensor $sensor): void
+    {
+        for ($pass = 0; $pass < self::ATTEMPTS; $pass++) {
+            // Re-read before each send: an earlier response may have arrived late.
+            foreach (['level_min', 'level_max', 'dimmer_delay', 'enable_delay'] as $field) {
+                $query = $this->rows($id)->where('parameter', $field)->where('retry_at', '<=', now());
+                $state = $query->first();
+                if (!$state) {
                     continue;
                 }
 
-                // Claim before publishing so an immediate response is never overwritten.
-                $due = $this->rows($config->id)->where('parameter', $field)
-                    ->where('desired', $state->desired)->where('attempts', $state->attempts)
-                    ->where('retry_at', '<=', now());
+                $claim = $query->where('desired', $state->desired)->where('attempts', $state->attempts)
+                    ->where('status', $state->status);
                 if ($state->attempts >= self::ATTEMPTS) {
-                    $due->update(['retry_at' => null, 'status' => $state->status === 'mismatch' ? 'mismatch' : 'timeout']);
-                    continue;
-                }
-                if (!$due->update(['attempts' => $state->attempts + 1, 'retry_at' => now()->addMinute()])) {
+                    $this->finish($id, $field);
                     continue;
                 }
 
+                $waiting = in_array($state->status, ['mismatch', 'waiting_mismatch'], true)
+                    ? 'waiting_mismatch' : 'waiting';
+                if (!$claim->update(['attempts' => $state->attempts + 1, 'status' => $waiting])) {
+                    continue;
+                }
+
+                $index = array_search($field, DimmerProtocol::FIELDS, true);
                 $message = new MSMessage();
                 $message->set($sensor->node_address, DimmerProtocol::child($sensor->sensor_address, $index), 'V_VAR'.($index + 1), 1);
                 $message->setMessage((string) $state->desired);
                 try {
                     MqttSender::sendMessage($message);
+                    $this->waitForReply($id, $field, $waiting);
                 } catch (\Exception $error) {
                     report($error);
                 }
+                $this->finish($id, $field);
+            }
+
+            if (!$this->rows($id)->where('retry_at', '<=', now())->exists()) {
+                return;
+            }
+            if ($pass + 1 < self::ATTEMPTS) {
+                Sleep::for(2)->seconds();
             }
         }
+    }
+
+    private function waitForReply(int $id, string $field, string $waiting): void
+    {
+        $deadline = now()->addSeconds(2);
+        $query = $this->rows($id)->where('parameter', $field)->where('status', $waiting);
+        while (now()->lt($deadline) && $query->exists()) {
+            Sleep::for(100)->milliseconds();
+        }
+    }
+
+    private function finish(int $id, string $field): void
+    {
+        $query = $this->rows($id)->where('parameter', $field)->whereNotNull('retry_at');
+        $state = $query->first();
+        if (!$state || !$state->attempts) {
+            return;
+        }
+
+        $done = $state->attempts >= self::ATTEMPTS;
+        $different = in_array($state->status, ['mismatch', 'waiting_mismatch'], true);
+        $query->where('attempts', $state->attempts)->where('status', $state->status)->update([
+            'status' => $different ? 'mismatch' : ($done ? 'timeout' : 'pending'),
+            'retry_at' => $done ? null : $state->retry_at,
+        ]);
     }
 
     public function receive(MSMessageEvent $event): void
@@ -198,7 +252,14 @@ final class DimmerSync
             if ((int) $event->ack === 1) {
                 // MySensors echo proves delivery only, never application.
                 if ($state && $state->attempts && $desired === $value && (int) $state->desired === $value) {
-                    $query->update(['acknowledged' => true]);
+                    $query->update([
+                        'acknowledged' => true,
+                        'status' => match ($state->status) {
+                            'waiting' => 'pending',
+                            'waiting_mismatch' => 'mismatch',
+                            default => $state->status,
+                        },
+                    ]);
                 }
                 return;
             }

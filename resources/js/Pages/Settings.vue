@@ -6,7 +6,7 @@ import { Hand, Radar, Clock3, Sun, SlidersHorizontal, Zap, Check, RefreshCw, Dow
 
 type Parameter = 'level_min' | 'level_max' | 'dimmer_delay' | 'enable_delay'
 type SyncState = {
-  status: 'pending' | 'synced' | 'mismatch' | 'timeout'
+  status: 'waiting' | 'waiting_mismatch' | 'pending' | 'synced' | 'mismatch' | 'timeout'
   desired: number
   reported: number | null
   acknowledged: number
@@ -52,10 +52,14 @@ function formatValue(field: Parameter, value: number | null) {
 
 const readings = computed(() => [...dimmer, { name: 'enable_delay' as const, title: 'Fondu progressif' }].map(field => {
   const state = props.sync?.[field.name]
+  const status = state?.status === 'waiting_mismatch' ? 'mismatch'
+    : state?.status === 'waiting' ? 'pending' : state?.status
+  const received = Number(state?.acknowledged) && (status === 'pending' || status === 'timeout')
   const labels = { synced: 'Synchronisé', pending: 'En attente', mismatch: 'Valeur différente', timeout: 'Sans confirmation' }
   return {
     ...field, state,
-    label: state ? labels[state.status] : 'Non vérifié',
+    status: received ? 'received' : status,
+    label: received ? 'Réception confirmée' : status ? labels[status] : 'Non vérifié',
     desired: formatValue(field.name, state?.desired ?? Number(props.config?.[field.name] ?? 0)),
     reported: formatValue(field.name, state?.reported ?? null),
   }
@@ -191,7 +195,7 @@ const labels: Record<string, string> = { day: 'Jour', hour: 'Heure', temp_avg: '
               <strong>{{ row.title }}</strong>
               <span>Consigne <strong>{{ row.desired }}</strong></span>
               <span>Module <strong>{{ row.reported }}</strong></span>
-              <span class="result" :data-state="row.state?.status">
+              <span class="result" :data-state="row.status">
                 {{ row.label }}
                 <small v-if="row.state?.attempts">
                   {{ Number(row.state.acknowledged) ? 'ACK reçu' : 'ACK non reçu' }} · {{ row.state.attempts }}/3
@@ -199,8 +203,8 @@ const labels: Record<string, string> = { day: 'Jour', hour: 'Heure', temp_avg: '
               </span>
             </li>
           </ul>
-          <small v-if="readings.some(row => row.state?.retry_at)">Relance automatique après une minute, jusqu’à trois envois par réglage.</small>
-          <small>L’ACK confirme la réception. Le statut « Synchronisé » confirme la valeur appliquée.</small>
+          <small v-if="readings.some(row => row.state?.retry_at)">Envoi en cours · Après un ACK, une valeur ou 2 s sans réponse, passage au réglage suivant. Trois envois maximum par réglage.</small>
+          <small>L’ACK confirme la réception. Seule la valeur renvoyée confirme le réglage. Sans réponse, le résultat reste inconnu.</small>
         </div>
       </section>
 
@@ -319,8 +323,9 @@ summary { cursor: pointer; font-weight: 750; }
 .reading > strong, .result { grid-column: 1 / -1; }
 .result { font-weight: 800; color: #526962; }
 .result[data-state=synced] { color: #11635b; }
-.result[data-state=pending] { color: #895008; }
-.result:is([data-state=timeout], [data-state=mismatch]) { color: #962626; }
+.result[data-state=received] { color: #155e9b; }
+.result:is([data-state=pending], [data-state=timeout]) { color: #895008; }
+.result[data-state=mismatch] { color: #962626; }
 @container (min-width: 44rem) {
   .reading { grid-template-columns: 1.4fr 1fr 1fr 1.2fr; }
   .reading > strong, .result { grid-column: auto; }

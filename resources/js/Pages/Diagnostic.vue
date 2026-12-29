@@ -24,6 +24,7 @@ function duration(seconds: number) {
     <section class="panel">
       <h2>Diagnostic UltiLight</h2>
       <DiagnosticStatus :state="diagnostic" />
+      <p v-if="diagnostic.reportAt">Dernier rapport détaillé le {{ new Date(diagnostic.reportAt).toLocaleString('fr-FR') }}. Les compteurs et niveaux correspondent à ce rapport.</p>
       <p v-if="diagnostic.incidents == null">Rapport classique · Le compteur inclut les écritures répétées. Un statut OK ne confirme pas une transaction récente.</p>
       <template v-else>
         <p v-if="diagnostic.sharedFault">{{ diagnostic.detail }} · Vérifier en priorité les éléments communs aux deux modules.</p>
@@ -34,11 +35,11 @@ function duration(seconds: number) {
           <dt>Cause du démarrage</dt><dd>{{ diagnostic.reset ?? '—' }}</dd>
           <dt>Consignes des canaux 1 à 4 (%)</dt><dd>{{ diagnostic.targets ?? '—' }}</dd>
           <dt>Dernières écritures acquittées (%)</dt><dd>{{ diagnostic.applied ?? '—' }}</dd>
-          <template v-if="ackMinutes != null">
+          <template v-if="ackMinutes != null && diagnostic.timeout === 180">
             <dt>Minutes avec rapport positif sur 24 h</dt><dd>{{ ackMinutes }} / 1 440</dd>
           </template>
         </dl>
-        <p>Un tiret indique une valeur inconnue. Un acquittement I²C ne confirme pas la luminosité physique. Une minute sans rapport peut correspondre à une perte radio.</p>
+        <p>Un tiret indique une valeur inconnue. Un acquittement I²C ne confirme pas la luminosité physique. Avec UltiLight 2.3, un signal de présence sans compteur est envoyé toutes les cinq minutes en régime stable.</p>
       </template>
     </section>
     <section class="panel">

@@ -4,6 +4,7 @@ namespace PluginTests;
 
 use App\Mqtt\MySensorsReceiver;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use Tchoblond59\LaraLight\LaraLightPlugin;
 
 final class DimmerSyncTest extends TestCase
@@ -28,31 +29,57 @@ final class DimmerSyncTest extends TestCase
         $this->assertTrue(app(MySensorsReceiver::class)->receive('incoming/42/'.$path, $value, false));
     }
 
-    public function testEchoIsNotConfirmationAndRetriesStopAfterThreeAttempts(): void
+    protected function tearDown(): void
+    {
+        Sleep::fake(false);
+        parent::tearDown();
+    }
+
+    private function sequence(array $expected, array $replies): void
+    {
+        $this->freezeSecond();
+        Sleep::fake(true, true);
+        $start = now()->getTimestampMs();
+        $client = \Mockery::mock(\PhpMqtt\Client\Contracts\MqttClient::class);
+        $client->shouldReceive('connect')->times(count($expected));
+        $client->shouldReceive('disconnect')->times(count($expected));
+        config(['mqtt.topic' => 'plugin-tests']);
+        foreach ($expected as [$ms, $path, $value]) {
+            $client->shouldReceive('publish')->once()->ordered()
+                ->with('plugin-tests/42/'.$path, $value, 0, false)
+                ->andReturnUsing(function () use ($start, $ms) {
+                    self::assertSame($ms, now()->getTimestampMs() - $start);
+                });
+        }
+        $this->app->instance(\PhpMqtt\Client\Contracts\MqttClient::class, $client);
+        Sleep::whenFakingSleep(function () use ($start, $replies) {
+            foreach ($replies[now()->getTimestampMs() - $start] ?? [] as [$path, $value]) {
+                $this->incoming($path, $value);
+            }
+        });
+    }
+
+    public function testAckAdvancesButOnlyMatchingValueStopsRetries(): void
     {
         $url = $this->setupLight();
-        $this->expectPublications([
-            ['plugin-tests/42/30/1/1/24', '3'],
-            ['plugin-tests/42/31/1/1/25', '15'],
-            ['plugin-tests/42/32/1/1/26', '95'],
-            ['plugin-tests/42/33/1/1/27', '0'],
-            ['plugin-tests/42/31/1/1/25', '15'],
-            ['plugin-tests/42/31/1/1/25', '15'],
+        $this->sequence([
+            [0, '31/1/1/25', '15'],
+            [100, '32/1/1/26', '95'],
+            [2100, '30/1/1/24', '3'],
+            [2300, '33/1/1/27', '0'],
+            [4400, '31/1/1/25', '15'],
+            [8400, '31/1/1/25', '15'],
+        ], [
+            100 => [['31/1/1/25', '15']],
+            200 => [['31/1/0/24', '15'], ['31/1/0/25', '101']],
+            2200 => [['32/1/0/26', '95']], // A late response cannot release the current field.
+            2300 => [['30/1/0/24', '3']],
+            2400 => [['33/1/0/27', '0']],
         ]);
         $this->post($url, $this->settings())->assertRedirect();
-        $this->incoming('30/1/0/24', '3');
-        $this->incoming('31/1/1/25', '15');
-        $this->incoming('32/1/0/26', '95');
-        $this->incoming('33/1/0/27', '0');
-        $this->incoming('31/1/0/24', '15');
-        $this->incoming('31/1/0/25', '101');
         $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'acknowledged' => 1,
-            'reported' => null, 'status' => 'pending']);
-        for ($i = 0; $i < 4; $i++) {
-            $this->travel(61)->seconds();
-            $this->artisan('laralight:sync')->assertSuccessful();
-        }
-        $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'status' => 'timeout', 'attempts' => 3]);
+            'reported' => null, 'status' => 'timeout', 'attempts' => 3, 'retry_at' => null]);
+        $this->artisan('laralight:sync')->assertSuccessful();
         $this->incoming('31/1/0/25', '15');
         $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'status' => 'synced', 'reported' => 15]);
         $this->post($url, $this->settings())->assertRedirect();
@@ -65,19 +92,19 @@ final class DimmerSyncTest extends TestCase
         $this->incoming('73/1/0/25', '13');
         $this->incoming('74/1/0/26', '95');
         $this->incoming('75/1/0/27', '0');
-        $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'reported' => 13, 'status' => 'mismatch']);
-        $this->expectPublications([
-            ['plugin-tests/42/73/1/1/25', '15'],
-            ['plugin-tests/42/74/1/1/26', '95'],
-            ['plugin-tests/42/75/1/1/27', '0'],
+        $this->sequence([
+            [0, '73/1/1/25', '15'],
+            [200, '74/1/1/26', '95'],
+            [300, '75/1/1/27', '0'],
+        ], [
+            100 => [['73/1/1/25', '13']],
+            200 => [['73/1/0/25', '12']],
+            300 => [['74/1/0/26', '95']],
+            400 => [['75/1/0/27', '0'], ['73/1/0/25', '15']],
         ]);
         $this->post($url, $this->settings())->assertRedirect();
-        $this->incoming('73/1/1/25', '13');
-        $this->incoming('73/1/0/25', '12');
-        $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'reported' => 12,
-            'desired' => 15, 'acknowledged' => 0, 'status' => 'mismatch']);
-        $this->incoming('73/1/0/25', '15');
-        $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'status' => 'synced', 'retry_at' => null]);
+        $this->assertDatabaseHas('ll_parameter_sync', ['parameter' => 'level_min', 'acknowledged' => 0,
+            'reported' => 15, 'status' => 'synced', 'retry_at' => null]);
     }
 
     public function testForceSyncResendsSavedValuesEvenWhenConfirmedAndIgnoresInput(): void
@@ -89,15 +116,17 @@ final class DimmerSyncTest extends TestCase
         $this->incoming('33/1/0/27', '1');
         $this->assertSame(4, DB::table('ll_parameter_sync')->where('status', 'synced')->count());
         $original = DB::table('ll_configs')->first();
-        $this->expectPublications([
-            ['plugin-tests/42/30/1/1/24', '3'],
-            ['plugin-tests/42/31/1/1/25', '0'],
-            ['plugin-tests/42/32/1/1/26', '100'],
-            ['plugin-tests/42/33/1/1/27', '1'],
-        ]);
+        $expected = [];
+        foreach ([0, 10000, 20000] as $ms) {
+            $expected[] = [$ms, '31/1/1/25', '0'];
+            $expected[] = [$ms + 2000, '32/1/1/26', '100'];
+            $expected[] = [$ms + 4000, '30/1/1/24', '3'];
+            $expected[] = [$ms + 6000, '33/1/1/27', '1'];
+        }
+        $this->sequence($expected, []);
         $this->post($url, $this->settings())->assertRedirect(dirname($url));
         $this->assertEquals($original, DB::table('ll_configs')->first());
-        $this->assertSame(4, DB::table('ll_parameter_sync')->where('status', 'pending')->where('attempts', 1)->count());
+        $this->assertSame(4, DB::table('ll_parameter_sync')->where('status', 'timeout')->where('attempts', 3)->count());
         config(['plugins.preview' => true]);
         $this->post($url)->assertForbidden();
         config(['plugins.preview' => false]);

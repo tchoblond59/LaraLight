@@ -13,6 +13,11 @@ final class UltiLightTelemetry
     /** Strict payloads stay within the 25-byte MySensors radio limit. */
     public static function decode(int $type, string $value): ?array
     {
+        if ($type === 27 && preg_match('/^H([0-9A-F]{2})$/D', $value, $match)) {
+            $code = hexdec($match[1]) ?: null;
+
+            return ['heartbeat' => true, 'code' => $code, 'detail' => self::heartbeatLabel($code)];
+        }
         if ($type === 24 && preg_match('/\AD([A-F0-9]{8})([A-F0-9]{8})([A-F0-9]{2})([A-F0-9]{4})\z/', $value, $m)) {
             $age = hexdec($m[4]);
             $code = hexdec($m[3]);
@@ -55,8 +60,16 @@ final class UltiLightTelemetry
         return null;
     }
 
+    private static function heartbeatLabel(?int $code): string
+    {
+        return $code === null ? 'Communication I²C active' : UltiLightReport::errorLabel($code);
+    }
+
     public static function summary(array $data): string
     {
+        if (isset($data['heartbeat'])) {
+            return 'Signal de présence · '.$data['detail'];
+        }
         if (isset($data['incidents'])) {
             return "{$data['detail']} · Incidents {$data['incidents']} · Erreurs {$data['errors']}";
         }

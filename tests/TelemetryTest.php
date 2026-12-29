@@ -27,6 +27,33 @@ final class TelemetryTest extends TestCase
         self::assertNull($plugin->describeMessage(new MessageFrame(1, 49, 1, 24, 0, $frame->value)));
     }
 
+    public function testHeartbeatKeepsDiagnosticAliveWithoutRepeatingCounter(): void
+    {
+        $this->freezeSecond();
+        config(['mqtt.incoming' => 'example/out', 'broadcasting.dashboard_enabled' => false]);
+        $sensor = $this->sensor(LaraLightPlugin::DIAGNOSTIC, 50);
+        $device = new UltiLightDiagnostic($sensor);
+        $push = fn ($type, $value) => app(MySensorsReceiver::class)
+            ->receive("example/out/42/50/1/0/$type", $value, false);
+        $push(47, 'OK e=49');
+        $this->travel(45)->seconds();
+        $push(27, 'H00');
+        $this->travel(659)->seconds();
+        self::assertTrue($device->state()->available);
+        self::assertSame(660, $device->state()->state['timeout']);
+        self::assertSame(49, $device->state()->state['errors']);
+        $this->travel(1)->seconds();
+        self::assertFalse($device->state()->available);
+        $push(27, 'H02');
+        self::assertSame(2, $device->state()->state['code']);
+        self::assertFalse($device->state()->available);
+        $push(27, 'H00');
+        self::assertTrue($device->state()->available);
+        self::assertNull(UltiLightTelemetry::decode(27, '1'));
+        self::assertStringContainsString('Signal de présence', (new LaraLightPlugin())
+            ->describeMessage(new MessageFrame(1, 50, 1, 27, 0, 'H00'))->title);
+    }
+
     public function testSharedIncidentRecoveryAndDowngrade(): void
     {
         $this->freezeSecond();

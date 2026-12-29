@@ -16,6 +16,7 @@ use LaraHome\Contracts\Devices\HasState;
 final readonly class UltiLightDiagnostic implements HasState
 {
     public const TIMEOUT = 180;
+    private const HEARTBEAT_TIMEOUT = 660;
 
     public function __construct(private Sensor $sensor, private ?Collection $readings = null) {}
 
@@ -75,6 +76,20 @@ final readonly class UltiLightDiagnostic implements HasState
 
         $telemetry = $report ? UltiLightTelemetry::snapshot($this->sensor, $this->readings, $reading) : [];
 
+        $pulse = $address ? SensorState::reading($this->sensor, 27, $this->readings) : null;
+        $heartbeat = $pulse ? UltiLightTelemetry::decode(27, $pulse->value) : null;
+        $timeout = self::TIMEOUT;
+        if ($heartbeat && (!$reading || $pulse->message_id > $reading->message_id)) {
+            $seen = $pulse->received_at;
+            $telemetry = $heartbeat + $telemetry;
+            if ($heartbeat['code'] === null) {
+                $telemetry['sharedFault'] = false;
+            }
+        }
+        if ($heartbeat && (!$reading || $pulse->received_at->gte($reading->received_at->copy()->subSeconds(self::HEARTBEAT_TIMEOUT)))) {
+            $timeout = self::HEARTBEAT_TIMEOUT;
+        }
+
         return new DeviceState($this->id(), $telemetry + [
             'address' => $address,
             'errors' => $report?->errors,
@@ -82,8 +97,9 @@ final readonly class UltiLightDiagnostic implements HasState
             'detail' => $report?->detail(),
             'seen' => $seen?->toISOString(),
             'lastError' => $lastError,
-            'timeout' => self::TIMEOUT,
-        ], available: $report !== null && (!$telemetry || $telemetry['code'] === null) && $seen?->gt(now()->subSeconds(self::TIMEOUT)),
+            'timeout' => $timeout,
+            'reportAt' => $reading?->received_at?->toISOString(),
+        ], available: ($report !== null || $heartbeat) && (!$telemetry || $telemetry['code'] === null) && $seen?->gt(now()->subSeconds($timeout)),
             lastSeen: $seen?->toDateTimeImmutable());
     }
 }

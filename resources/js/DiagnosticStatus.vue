@@ -10,6 +10,7 @@ export type Diagnostic = {
   seen: string | null
   lastError: string | null
   timeout: number
+  reportAt?: string | null
   incidents?: number
   recoveries?: number
   sharedFault?: boolean
@@ -28,7 +29,7 @@ const stale = computed(() => props.state.seen && now.value - Date.parse(props.st
 const label = computed(() => {
   if (!props.state.address) return 'Adresse enfant invalide'
   if (!props.state.seen) return 'Aucun rapport reçu'
-  if (stale.value) return 'Silence depuis 3 min ou plus'
+  if (stale.value) return `Silence depuis ${props.state.timeout / 60} min ou plus`
   if (props.state.sharedFault) return 'Défaut simultané des deux variateurs'
   return props.state.detail ?? 'Rapport illisible'
 })
