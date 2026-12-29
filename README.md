@@ -10,7 +10,7 @@ Tester les deux actions, la luminosité et l’extinction avec les doubles MQTT 
 
 ## Installation et mise à jour
 
-Utiliser LaraHome avec les actions natives du dashboard, Laravel 13 et [larahome/contracts ^0.3.1](https://github.com/tchoblond59/LaraHome-Contracts/tree/v0.3.1). Après installation du paquet par Composer, appliquer les migrations puis lancer `php artisan larahome:plugins:discover`. Activer le plugin dans **Plugins**. Le registre utilise le type stable stocké dans `sensors.device_type`.
+Utiliser LaraHome avec les actions natives du dashboard, Laravel 13 et [larahome/contracts ^0.4](https://github.com/tchoblond59/LaraHome-Contracts/tree/v0.4.0). Après installation du paquet par Composer, appliquer les migrations puis lancer `php artisan larahome:plugins:discover`. Activer le plugin dans **Plugins**. Le registre utilise le type stable stocké dans `sensors.device_type`.
 
 Les cartes partagent une lecture groupée des configurations. Les événements PHP sont internes. Les rafraîchissements passent par les canaux privés du dashboard. L’aperçu simule les commandes du widget sans envoi matériel.
 
@@ -21,7 +21,7 @@ Depuis le dépôt du plugin, exécuter `bash tools/test`. Le script utilise SQLi
 
 ## Version 2.0
 
-Installer depuis le verrou Composer de [LaraHome](https://github.com/tchoblond59/LaraHome) avec Laravel 13 et `larahome/contracts ^0.3.1`. Sauvegarder la base avant la migration. Pour tester ce dépôt, définir `LARAHOME_PATH` vers la racine de l’hôte installé et lancer `php "$LARAHOME_PATH/vendor/bin/phpunit" -c phpunit.xml` avec PHP 8.5. Le bootstrap donne priorité aux classes de ce dépôt.
+Installer depuis le verrou Composer de [LaraHome](https://github.com/tchoblond59/LaraHome) avec Laravel 13 et `larahome/contracts ^0.4`. Sauvegarder la base avant la migration. Pour tester ce dépôt, définir `LARAHOME_PATH` vers la racine de l’hôte installé et lancer `php "$LARAHOME_PATH/vendor/bin/phpunit" -c phpunit.xml` avec PHP 8.5. Le bootstrap donne priorité aux classes de ce dépôt.
 
 ## Interface Vue 3 et Inertia
 
@@ -31,7 +31,7 @@ Après installation ou mise à jour dans LaraHome, lancer `npm ci` et `npm run b
 
 ## Détecteurs multiples depuis la version 2.1
 
-Installer `larahome/contracts ^0.3.1`, appliquer `php artisan migrate`, reconstruire le frontend dans LaraHome et redémarrer le récepteur MQTT. La migration conserve le détecteur principal dans `ll_configs.pir_sensor_id`. Elle ajoute `ll_extra_detectors` pour les associations supplémentaires et `ll_observations` pour la présence et les lux. Un rollback supprime ces deux nouvelles tables. Sauvegarder la base avant toute opération.
+Installer `larahome/contracts ^0.4`, appliquer `php artisan migrate`, reconstruire le frontend dans LaraHome et redémarrer le récepteur MQTT. La migration conserve le détecteur principal dans `ll_configs.pir_sensor_id`. Elle ajoute `ll_extra_detectors` pour les associations supplémentaires et `ll_observations` pour la présence et les lux. Un rollback supprime ces deux nouvelles tables. Sauvegarder la base avant toute opération.
 
 Dans les réglages, cocher les détecteurs de la pièce et choisir éventuellement un capteur de luminosité. L’API accepte `detectors[]` et garde la compatibilité avec `pir_sensor`. Le délai d’extinction est exprimé en minutes. Le planificateur l’évalue chaque minute.
 
@@ -41,3 +41,7 @@ Dans les réglages, cocher les détecteurs de la pièce et choisir éventuelleme
 - Le mode manuel, la désactivation du plugin et l’aperçu bloquent les actions automatiques.
 
 L’état de présence persiste après redémarrage. Si un message de départ manque, l’éclairage peut rester allumé. Le plugin source doit resynchroniser l’état à la reconnexion. Vérifier la disponibilité et la fréquence des publications du matériel avant d’activer une automatisation. Pour reprendre la main, passer le variateur en mode manuel.
+
+## Descriptions dans Messages
+
+Le contrat facultatif `ProvidesMessageDescriptions` interprète les trames SET du capteur associé pour les données suivantes — état (2) et niveau d’éclairage (3). Les valeurs brutes restent disponibles dans l’historique et en direct. La description ne déclenche aucune action.

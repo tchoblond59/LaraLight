@@ -188,4 +188,14 @@ class PluginTest extends TestCase
         event(new MotionDetected($source->id));
         self::assertSame(0, (int) $light->config->fresh()->state);
     }
+
+    public function testFrameDescriptionRequiresASetMessage(): void
+    {
+        $plugin = new \Tchoblond59\LaraLight\LaraLightPlugin();
+        $frame = fn (int $command) => new \LaraHome\Contracts\Messages\MessageFrame(
+            1, 2, $command, 3, 0, '75', $plugin::TYPE
+        );
+        self::assertSame('Luminosité à 75 %', $plugin->describeMessage($frame(1))?->title);
+        self::assertNull($plugin->describeMessage($frame(2)));
+    }
 }
