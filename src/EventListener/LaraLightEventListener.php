@@ -4,6 +4,8 @@ namespace Tchoblond59\LaraLight\EventListener;
 
 use App\Events\MSMessageEvent;
 use App\Sensor;
+use Illuminate\Support\Facades\Cache;
+use Tchoblond59\LaraLight\UltiLightReport;
 use App\Plugin;
 use Tchoblond59\LaraLight\LaraLightPlugin;
 use LaraHome\Contracts\Events\MotionDetected;
@@ -12,6 +14,13 @@ final class LaraLightEventListener
 {
     public function handle(MSMessageEvent $event): void
     {
+        if ((int) $event->commande === 1 && (int) $event->type === 47
+            && UltiLightReport::address((int) $event->sensor_adress)
+            && UltiLightReport::parse((string) $event->valeur)?->code !== null) {
+            Cache::forget("laralight:last-error:{$event->node_address}:{$event->sensor_adress}");
+            return;
+        }
+
         if ((int) $event->commande !== 1 || (int) $event->type !== 16 || (string) $event->valeur !== '1') {
             return;
         }

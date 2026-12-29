@@ -3,6 +3,10 @@
 use Illuminate\Support\Facades\Route;
 use Tchoblond59\LaraLight\Controllers\LaraLightController;
 use Tchoblond59\LaraLight\LaraLightPlugin;
+use Tchoblond59\LaraLight\Controllers\UltiLightController;
+
+Route::get('/LaraLight/diagnostic/{id}', UltiLightController::class)
+    ->middleware(['web', 'auth'])->name('settings.'.LaraLightPlugin::DIAGNOSTIC);
 
 Route::get('/LaraLight/widget/{id}', [LaraLightController::class, 'show'])
     ->middleware(['web', 'auth'])->name('settings.'.LaraLightPlugin::TYPE);

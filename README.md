@@ -45,3 +45,40 @@ L’état de présence persiste après redémarrage. Si un message de départ ma
 ## Descriptions dans Messages
 
 Le contrat facultatif `ProvidesMessageDescriptions` interprète les trames SET du capteur associé pour les données suivantes — état (2) et niveau d’éclairage (3). Les valeurs brutes restent disponibles dans l’historique et en direct. La description ne déclenche aucune action.
+
+## Diagnostic UltiLight V2
+
+Depuis la version 2.3, LaraLight propose un second widget en lecture seule pour le
+[firmware UltiLight V2](https://github.com/tchoblond59/UltiLight/tree/f48e6c9).
+Conserver les capteurs de commande existants. Dans **Capteurs**, ajouter un capteur par
+variateur avec **LaraLight · Diagnostic UltiLight** (`tchoblond59/laralight:ultilight`),
+puis ajouter chacun de ces capteurs au tableau de bord.
+
+| Nœud par défaut | Enfant | Module | Adresse I²C |
+| --- | --- | --- | --- |
+| 1 | 50 | Variateur 1 | 0x3E |
+| 1 | 51 | Variateur 2 | 0x3F |
+
+Choisir le nœud réel si la constante MY_NODE_ID a été adaptée. Le widget lit le dernier
+SET V_TEXT (47) dans `sensor_states`. Aucun relais, réglage de luminosité ou automatisme
+n’est créé. En l’absence de rapport, la carte indique qu’elle attend sa première donnée.
+Après 180 secondes de silence, une alerte visuelle apparaît sur la carte ouverte.
+Elle signale l’absence de rapport reçu par LaraHome. Le module, la liaison radio,
+la passerelle et le récepteur MQTT peuvent tous être en cause.
+
+La page Messages reconnaît les rapports des enfants 50 et 51 sur tout nœud, même
+sans capteur enregistré (priorité Signature, 300). L’association au type diagnostic
+donne la priorité 400. Une adresse déjà associée à un autre type est ignorée.
+
+- `OK e=49` indique 49 échecs cumulés et aucune erreur I²C dans les 60 dernières secondes.
+  Aucune transaction réussie n’est garantie.
+- `ERR c=2 e=49` indique une erreur récente. Le code 2 correspond à une adresse
+  non acquittée, le 3 à des données non acquittées, le 5 à un dépassement du délai.
+  Le compteur de 16 bits comprend les tentatives répétées et peut revenir à zéro.
+
+La roue dentée ouvre les rapports ERR, par pages de 25, pour les utilisateurs ayant accès
+au tableau. La date affichée correspond à la réception du rapport. Plusieurs rapports
+peuvent décrire le même incident. Le dernier rapport d’erreur est recherché dans
+`messages` et mis en cache cinq minutes, avec invalidation à la réception d’un ERR.
+Le dashboard se met à jour via Reverb et la page de détail s’actualise chaque minute.
+Aucune migration supplémentaire ni modification du firmware n’est nécessaire pour un module V2.

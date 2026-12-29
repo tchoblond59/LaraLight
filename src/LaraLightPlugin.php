@@ -8,6 +8,7 @@ use LaraHome\Contracts\Plugins\ProvidesSettings;
 use LaraHome\Contracts\Messages\MessageDescription;
 use LaraHome\Contracts\Messages\MessageFrame;
 use LaraHome\Contracts\Messages\MessageMatch;
+use LaraHome\Contracts\Messages\Severity;
 use LaraHome\Contracts\Plugins\ProvidesMessageDescriptions;
 use LaraHome\Contracts\Plugins\ProvidesMessageHandlers;
 use LaraHome\Contracts\Widgets\ProvidesWidgets;
@@ -17,6 +18,8 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
     public const ID = 'tchoblond59/laralight';
     public const TYPE = self::ID.':light';
 
+    public const DIAGNOSTIC = self::ID.':ultilight';
+
     public function definition(): PluginDefinition
     {
         return new PluginDefinition(self::ID, 'LaraLight', 'Éclairage MySensors');
@@ -24,17 +27,23 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
 
     public function devices(): array
     {
-        return ['light' => Dimmer::class];
+        return ['light' => Dimmer::class, 'ultilight' => UltiLightDiagnostic::class];
     }
 
     public function widgets(): array
     {
-        return [new WidgetDefinition('light', 'Éclairage', 'dimmer', stateKey: 'level')];
+        return [
+            new WidgetDefinition('light', 'Éclairage', 'dimmer', stateKey: 'level'),
+            new WidgetDefinition('ultilight', 'Diagnostic UltiLight', 'ultilight', stateKey: 'errors'),
+        ];
     }
 
     public function settingsRoutes(): array
     {
-        return ['light' => 'settings.'.self::TYPE];
+        return [
+            'light' => 'settings.'.self::TYPE,
+            'ultilight' => 'settings.'.self::DIAGNOSTIC,
+        ];
     }
 
     public function messageHandlers(): array
@@ -49,7 +58,26 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
 
     public function describeMessage(MessageFrame $frame): ?MessageDescription
     {
-        if ($frame->command !== 1 || $frame->deviceType !== self::TYPE) {
+        if ($frame->command !== 1) {
+            return null;
+        }
+
+        if ($frame->type === 47 && ($address = UltiLightReport::address($frame->child))) {
+            $report = UltiLightReport::parse($frame->value);
+            if (!$report || !in_array($frame->deviceType, [null, self::DIAGNOSTIC], true)) {
+                return null;
+            }
+
+            return new MessageDescription(
+                sprintf('UltiLight · Variateur %d (%s) · %s · %d erreur%s au total',
+                    $frame->child - 49, $address, $report->detail(), $report->errors, $report->errors === 1 ? '' : 's'),
+                $frame->deviceType === self::DIAGNOSTIC ? MessageMatch::AssociatedSensor : MessageMatch::Signature,
+                'activity',
+                $report->code === null ? Severity::Info : Severity::Error,
+            );
+        }
+
+        if ($frame->deviceType !== self::TYPE) {
             return null;
         }
 
