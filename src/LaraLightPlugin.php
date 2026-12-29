@@ -53,7 +53,7 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
 
     public function scheduledTasks(): array
     {
-        return ['laralight:auto_switch_off' => '* * * * *'];
+        return ['laralight:auto_switch_off' => '* * * * *', 'laralight:sync' => '* * * * *'];
     }
 
     public function describeMessage(MessageFrame $frame): ?MessageDescription

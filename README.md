@@ -8,6 +8,16 @@
 
 Tester les deux actions, la luminosité et l’extinction avec les doubles MQTT de la suite.
 
+## Synchronisation du variateur
+
+Après mise à jour, exécuter `php artisan migrate`, reconstruire le frontend, redémarrer `php artisan mqtt:listen` et vérifier que le planificateur Laravel tourne chaque minute. L’aperçu local ne contacte pas le module.
+
+La création ne transmet aucun réglage matériel. Au premier enregistrement du variateur, LaraLight publie avec demande d’écho MySensors la durée de fondu (0 à 255 s), le minimum, le maximum et l’activation du fondu. Les sorties 10 à 13 utilisent les enfants 30 à 45 et les sorties 20 à 23 les enfants 60 à 75. Les autres sorties conservent l’adressage direct et nécessitent un firmware qui renvoie les valeurs pour confirmer leur application.
+
+La table `ll_parameter_sync` distingue écho de réception et valeur appliquée. Seul un retour SET sans écho correspondant à la consigne confirme le réglage. La commande `laralight:sync` vérifie chaque minute les paramètres en attente, avec au moins une minute entre envois et trois envois maximum. Une réponse tardive met à jour le statut. Un changement externe reste visible comme écart sans écraser la consigne. Le bouton **Forcer la synchronisation** relance les quatre consignes enregistrées, même celles déjà confirmées, sans sauvegarder les modifications en cours.
+
+**Récupérer depuis le module** nécessite UltiLight 2.2 et le récepteur MQTT actif. LaraLight demande une lecture sur la sortie 10–13 ou 20–23 avec `C_REQ/V_TEXT` et un identifiant unique. Il attend jusqu’à trois fois 1,6 seconde. Une réponse complète et valide remplace uniquement les quatre réglages du variateur et annule leurs relances. Le mode, les détecteurs et les plages restent inchangés.
+
 ## Installation et mise à jour
 
 Utiliser LaraHome avec les actions natives du dashboard, Laravel 13 et [larahome/contracts ^0.4](https://github.com/tchoblond59/LaraHome-Contracts/tree/v0.4.0). Après installation du paquet par Composer, appliquer les migrations puis lancer `php artisan larahome:plugins:discover`. Activer le plugin dans **Plugins**. Le registre utilise le type stable stocké dans `sensors.device_type`.

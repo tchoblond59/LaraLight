@@ -8,6 +8,12 @@ use Tchoblond59\LaraLight\Controllers\UltiLightController;
 Route::get('/LaraLight/diagnostic/{id}', UltiLightController::class)
     ->middleware(['web', 'auth'])->name('settings.'.LaraLightPlugin::DIAGNOSTIC);
 
+Route::post('/LaraLight/widget/{id}/import', [LaraLightController::class, 'importSettings'])
+    ->middleware(['web', 'auth']);
+
+Route::post('/LaraLight/widget/{id}/sync', [LaraLightController::class, 'forceSync'])
+    ->middleware(['web', 'auth']);
+
 Route::get('/LaraLight/widget/{id}', [LaraLightController::class, 'show'])
     ->middleware(['web', 'auth'])->name('settings.'.LaraLightPlugin::TYPE);
 

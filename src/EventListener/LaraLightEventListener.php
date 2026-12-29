@@ -21,6 +21,13 @@ final class LaraLightEventListener
             return;
         }
 
+        if ((int) $event->commande === 1 && (int) $event->type >= 24 && (int) $event->type <= 27) {
+            if (!config('plugins.preview') && Plugin::isEnabled(LaraLightPlugin::ID)) {
+                app(\Tchoblond59\LaraLight\DimmerSync::class)->receive($event);
+            }
+            return;
+        }
+
         if ((int) $event->commande !== 1 || (int) $event->type !== 16 || (string) $event->valeur !== '1') {
             return;
         }

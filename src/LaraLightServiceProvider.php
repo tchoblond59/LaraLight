@@ -26,6 +26,7 @@ class LaraLightServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 AutoSwitchOffCommand::class,
+                Console\Commands\SyncDimmer::class,
             ]);
         }
     }
