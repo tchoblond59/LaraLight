@@ -13,19 +13,7 @@ use Tchoblond59\LaraLight\Models\LaraLightConfig;
 
 final class DimmerSync
 {
-    // MySensors V_VAR1..4, in firmware order.
-    private const FIELDS = ['dimmer_delay', 'level_min', 'level_max', 'enable_delay'];
-    private const LIMITS = [255, 100, 100, 1];
     private const ATTEMPTS = 3;
-
-    private function child(int $light, int $index): int
-    {
-        return match (true) {
-            $light >= 10 && $light <= 13 => 30 + 4 * ($light - 10) + $index,
-            $light >= 20 && $light <= 23 => 60 + 4 * ($light - 20) + $index,
-            default => $light, // Older dimmers receive V_VAR directly on the light.
-        };
-    }
 
     private function rows(int $id): \Illuminate\Database\Query\Builder
     {
@@ -41,7 +29,7 @@ final class DimmerSync
     {
         $config = LaraLightConfig::where('relay_id', $sensor->id)->firstOrFail();
         $child = (int) $sensor->sensor_address;
-        if ($this->child($child, 0) === $child) {
+        if (DimmerProtocol::child($child, 0) === $child) {
             throw ValidationException::withMessages(['import' => 'Lecture disponible uniquement sur les sorties UltiLight 10 à 13 et 20 à 23.']);
         }
 
@@ -51,7 +39,7 @@ final class DimmerSync
         $values = $this->readSnapshot($sensor);
         DB::transaction(function () use ($config, $values) {
             $current = LaraLightConfig::whereKey($config->id)->lockForUpdate()->firstOrFail();
-            if ($current->only(self::FIELDS) !== $config->only(self::FIELDS)) {
+            if ($current->only(DimmerProtocol::FIELDS) !== $config->only(DimmerProtocol::FIELDS)) {
                 throw ValidationException::withMessages(['import' => 'Les réglages ont changé pendant la lecture. Relancez la récupération.']);
             }
             $current->forceFill($values)->saveOrFail();
@@ -88,14 +76,12 @@ final class DimmerSync
             for ($poll = 0; $poll < 8; $poll++) {
                 usleep(200000);
                 $reply = $responses->value('value');
-                if (!$reply || !preg_match('/^S'.$token.'([A-F0-9]{8})$/D', $reply, $match)) {
+                if (!$reply || !str_starts_with($reply, 'S'.$token)) {
                     continue;
                 }
-                $values = array_map('hexdec', str_split($match[1], 2));
-                if ($values[1] > $values[2] || $values[2] > 100 || $values[3] > 1) {
-                    throw ValidationException::withMessages(['import' => 'Valeurs incohérentes reçues du module. Aucun réglage modifié.']);
-                }
-                return array_combine(self::FIELDS, $values);
+                return DimmerProtocol::snapshot($reply) ?? throw ValidationException::withMessages([
+                    'import' => 'Valeurs incohérentes reçues du module. Aucun réglage modifié.',
+                ]);
             }
         }
         throw ValidationException::withMessages(['import' => 'Aucune réponse du module. Vérifiez la connexion MQTT et le firmware UltiLight 2.2 ou ultérieur.']);
@@ -121,7 +107,7 @@ final class DimmerSync
     public function prepare(LaraLightConfig $config, bool $force = false): void
     {
         $states = $force ? [] : $this->states($config->id);
-        foreach (self::FIELDS as $field) {
+        foreach (DimmerProtocol::FIELDS as $field) {
             $desired = (int) $config->$field;
             $state = $states[$field] ?? null;
             if ($state && (int) $state->desired === $desired && ($state->status === 'synced' || $state->retry_at !== null)) {
@@ -151,7 +137,7 @@ final class DimmerSync
                 continue;
             }
             $states = $this->states($config->id);
-            foreach (self::FIELDS as $index => $field) {
+            foreach (DimmerProtocol::FIELDS as $index => $field) {
                 $state = $states[$field] ?? null;
                 if (!$state?->retry_at || $state->retry_at > now()->toDateTimeString()) {
                     continue;
@@ -170,7 +156,7 @@ final class DimmerSync
                 }
 
                 $message = new MSMessage();
-                $message->set($sensor->node_address, $this->child($sensor->sensor_address, $index), 'V_VAR'.($index + 1), 1);
+                $message->set($sensor->node_address, DimmerProtocol::child($sensor->sensor_address, $index), 'V_VAR'.($index + 1), 1);
                 $message->setMessage((string) $state->desired);
                 try {
                     MqttSender::sendMessage($message);
@@ -186,17 +172,8 @@ final class DimmerSync
         $index = (int) $event->type - 24;
         $child = (int) $event->sensor_adress;
         $value = (string) $event->valeur;
-        if (!isset(self::FIELDS[$index]) || !preg_match('/^[0-9]{1,3}$/D', $value)
-            || (int) $value > self::LIMITS[$index]) {
-            return;
-        }
-
-        $light = match (true) {
-            $child >= 30 && $child <= 45 => 10 + intdiv($child - 30, 4),
-            $child >= 60 && $child <= 75 => 20 + intdiv($child - 60, 4),
-            default => $child,
-        };
-        if ($this->child($light, $index) !== $child || in_array($child, [50, 51], true)) {
+        $light = DimmerProtocol::light($child, $index, $value);
+        if ($light === null) {
             return;
         }
 
@@ -205,7 +182,7 @@ final class DimmerSync
         if (!$sensor) {
             return;
         }
-        $field = self::FIELDS[$index];
+        $field = DimmerProtocol::FIELDS[$index];
         $value = (int) $value;
         DB::transaction(function () use ($sensor, $field, $value, $event, $index) {
             $config = LaraLightConfig::where('relay_id', $sensor->id)->lockForUpdate()->first();
@@ -215,7 +192,7 @@ final class DimmerSync
             $query = $this->rows($config->id)->where('parameter', $field);
             $state = $query->lockForUpdate()->first();
             $desired = (int) $config->$field;
-            if ($desired < 0 || $desired > self::LIMITS[$index]) {
+            if ($desired < 0 || $desired > DimmerProtocol::LIMITS[$index]) {
                 return; // A legacy out-of-range setting must be corrected before syncing.
             }
             if ((int) $event->ack === 1) {

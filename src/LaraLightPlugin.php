@@ -58,6 +58,10 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
 
     public function describeMessage(MessageFrame $frame): ?MessageDescription
     {
+        if ($description = DimmerProtocol::describe($frame)) {
+            return $description;
+        }
+
         if ($frame->command !== 1) {
             return null;
         }
@@ -103,7 +107,7 @@ final class LaraLightPlugin implements ProvidesMessageDescriptions, ProvidesWidg
         };
 
         return $title === null ? null : new MessageDescription(
-            $title,
+            ($frame->ack ? 'ACK reçu · ' : '').$title,
             MessageMatch::AssociatedSensor,
             'lightbulb',
         );
